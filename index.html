@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="VARG DASH">
+<link id="appIcon" rel="apple-touch-icon">
+<title>VARG DASH</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif; user-select: none; }
+  body { background: #070709; color: #f4f4f6; height: 100vh; width: 100vw; overflow: hidden; display: flex; flex-direction: column; }
+
+  /* Startup Boot Animation */
+  #bootScreen {
+    position: fixed; inset: 0; background: #050507; z-index: 9999;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: opacity 0.45s ease, visibility 0.45s ease;
+  }
+  #bootScreen.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  .boot-logo { font-size: 36px; font-weight: 800; letter-spacing: 7px; color: #f4f4f6; animation: bootFade 0.85s ease-out forwards; }
+  .boot-logo span { color: #e5484d; }
+  .boot-bar-wrap { width: 170px; height: 2px; background: #1c1c22; border-radius: 2px; overflow: hidden; margin-top: 14px; }
+  .boot-bar { height: 100%; width: 0%; background: #f4f4f6; animation: bootLoad 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+  @keyframes bootFade { 0% { opacity: 0; letter-spacing: 11px; } 100% { opacity: 1; letter-spacing: 7px; } }
+  @keyframes bootLoad { 0% { width: 0%; } 100% { width: 100%; } }
+
+  /* Minimal Top Header */
+  .top-bar { height: 44px; background: #0b0b0e; border-bottom: 1px solid #18181f; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; }
+  .brand-group { display: flex; align-items: center; gap: 10px; }
+  .brand { font-weight: 800; letter-spacing: 2px; font-size: 11px; color: #71717a; }
+  .gps-pill { font-size: 10px; font-weight: 700; color: #a1a1aa; background: #14141a; border: 1px solid #24242e; padding: 4px 9px; border-radius: 99px; cursor: pointer; }
+  .gps-pill.live { color: #30a46c; border-color: #30a46c; }
+
+  .top-right { display: flex; align-items: center; gap: 8px; }
+  .gear-btn { width: 30px; height: 30px; border-radius: 50%; background: #14141a; border: 1px solid #262630; color: #d4d4d8; font-size: 14px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+
+  /* Feature Toggle Popover Menu */
+  .feat-menu {
+    position: absolute; top: 50px; right: 14px; width: 210px; background: #111116;
+    border: 1px solid #282834; border-radius: 10px; padding: 10px; z-index: 60;
+    display: none; flex-direction: column; gap: 8px; box-shadow: 0 12px 28px rgba(0,0,0,0.8);
+  }
+  .feat-menu.open { display: flex; }
+  .feat-title { font-size: 10px; font-weight: 700; color: #71717a; letter-spacing: 1px; margin-bottom: 2px; }
+  .feat-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: #e4e4e7; cursor: pointer; padding: 4px 2px; }
+  .feat-toggle { width: 34px; height: 18px; background: #272730; border-radius: 99px; position: relative; transition: background 0.2s; }
+  .feat-toggle.on { background: #30a46c; }
+  .feat-toggle::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; background: #fff; border-radius: 50%; transition: transform 0.2s; }
+  .feat-toggle.on::after { transform: translateX(16px); }
+
+  /* Main Altis-Style Split Layout */
+  .main { flex: 1; display: flex; flex-direction: row; overflow: hidden; position: relative; }
+
+  /* Altis Cluster: Vertical Battery Column + Center Speed Core */
+  .altis-cluster {
+    width: 43%; max-width: 360px; background: #09090c; border-right: 1px solid #18181f;
+    display: flex; flex-direction: row; padding: 12px; gap: 12px; transition: all 0.2s ease;
+  }
+
+  /* Left Vertical Battery Pillar (Altis Signature) */
+  .batt-pillar {
+    width: 54px; background: #0f0f14; border: 1px solid #1e1e26; border-radius: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 8px 6px;
+  }
+  .batt-pct-top { font-size: 13px; font-weight: 800; color: #f4f4f6; font-variant-numeric: tabular-nums; }
+  .batt-cells { flex: 1; width: 22px; display: flex; flex-direction: column-reverse; gap: 3px; margin: 8px 0; }
+  .batt-cell { flex: 1; width: 100%; background: #1a1a22; border-radius: 2px; transition: background 0.2s; }
+  .batt-cell.active { background: #30a46c; }
+  .batt-cell.warn { background: #e5b800; }
+  .batt-cell.low { background: #e5484d; }
+  .batt-volts-btm { font-size: 10px; font-weight: 700; color: #71717a; text-align: center; line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+  /* Center Altis Readout Column */
+  .cluster-core { flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+
+  /* Mode Bar at Top of Cluster */
+  .modes { width: 100%; display: flex; gap: 5px; }
+  .mode-btn { flex: 1; padding: 7px 0; background: #111116; border: 1px solid #1f1f28; border-radius: 6px; color: #71717a; font-weight: 800; font-size: 11px; letter-spacing: 0.8px; text-align: center; cursor: pointer; }
+  .mode-btn.active { background: #1f1f29; border-color: #52525b; color: #ffffff; }
+
+  /* Center Speedometer + Segmented Sweep Bar */
+  .speed-stage { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; }
+  .speed-num { font-size: 88px; font-weight: 800; line-height: 0.88; letter-spacing: -4px; color: #f4f4f6; font-variant-numeric: tabular-nums; transition: color 0.2s ease; }
+  .speed-unit { font-size: 10px; font-weight: 700; color: #71717a; letter-spacing: 2.5px; margin-top: 6px; }
+  .seg-bar { width: 100%; max-width: 190px; display: flex; gap: 3px; height: 6px; margin-top: 10px; }
+  .seg { flex: 1; background: #181820; border-radius: 2px; transition: background 0.12s; }
+
+  /* Bottom Telemetry Row (Trip, Top, Time, Tilt) */
+  .tele-strip { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid #18181f; padding-top: 8px; text-align: center; gap: 2px; }
+  .tele-val { font-size: 12px; font-weight: 700; color: #e4e4e7; font-variant-numeric: tabular-nums; }
+  .tele-lbl { font-size: 8px; font-weight: 700; color: #52525b; letter-spacing: 0.8px; margin-top: 2px; }
+  .tilt-cell { cursor: pointer; }
+
+  /* Inline Compact Sim Controls */
+  .sim-box { width: 100%; background: #101015; border: 1px solid #1e1e26; border-radius: 7px; padding: 6px 8px; font-size: 10px; color: #71717a; display: none; }
+  .sim-box.show { display: block; }
+  .sim-row { display: flex; align-items: center; justify-content: space-between; margin-top: 3px; }
+  input[type=range] { width: 68%; accent-color: #a1a1aa; }
+
+  /* Full-Screen Dash Mode (When Map is Hidden) */
+  body.dash-only .map-wrap { width: 0; flex: 0; opacity: 0; pointer-events: none; }
+  body.dash-only .altis-cluster { width: 100%; max-width: 100%; border-right: none; padding: 16px 28px; gap: 24px; }
+  body.dash-only .batt-pillar { width: 72px; padding: 12px 8px; }
+  body.dash-only .batt-cells { width: 30px; }
+  body.dash-only .batt-pct-top { font-size: 16px; }
+  body.dash-only .speed-num { font-size: 136px; }
+  body.dash-only .seg-bar { max-width: 300px; height: 8px; }
+  body.dash-only .modes { max-width: 420px; }
+  body.dash-only .tele-strip { max-width: 480px; }
+  body.dash-only .tele-val { font-size: 16px; }
+  body.dash-only .sim-box { max-width: 420px; }
+
+  /* Circular Floating Map Toggle Button */
+  .circle-map-btn {
+    position: fixed; bottom: 16px; left: 16px; width: 46px; height: 46px;
+    border-radius: 50%; background: #16161d; border: 1px solid #323240;
+    color: #f4f4f6; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.75); cursor: pointer; z-index: 50;
+    transition: transform 0.15s, background 0.2s, border-color 0.2s;
+  }
+  .circle-map-btn:active { transform: scale(0.92); }
+  .circle-map-btn.map-active { border-color: #30a46c; color: #30a46c; }
+
+  /* Right Interactive Navigation Map */
+  .map-wrap { flex: 1; position: relative; background: #0d0f12; overflow: hidden; }
+  canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+
+  .nav-search-wrap { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 30; }
+  .nav-search { display: flex; gap: 6px; }
+  .nav-input { flex: 1; background: rgba(15,15,19,0.95); border: 1px solid #2c2c36; color: #f4f4f6; padding: 9px 12px; border-radius: 8px; font-size: 13px; outline: none; user-select: text; }
+  .nav-input::placeholder { color: #71717a; }
+  .nav-clear { background: #1c1c24; color: #a1a1aa; border: 1px solid #2c2c36; padding: 0 11px; border-radius: 8px; font-weight: 600; font-size: 12px; cursor: pointer; display: none; }
+  
+  .suggestions { margin-top: 6px; background: rgba(15,15,19,0.98); border: 1px solid #2c2c36; border-radius: 8px; overflow: hidden; display: none; max-height: 200px; overflow-y: auto; box-shadow: 0 10px 25px rgba(0,0,0,0.7); }
+  .sug-item { padding: 9px 12px; border-bottom: 1px solid #1e1e26; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .sug-item:last-child { border-bottom: none; }
+  .sug-left { display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+  .sug-title { font-size: 13px; font-weight: 600; color: #f4f4f6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sug-sub { font-size: 11px; color: #71717a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sug-dist { font-size: 11px; font-weight: 600; color: #30a46c; white-space: nowrap; }
+
+  .tbt-banner {
+    position: absolute; top: 52px; left: 10px; right: 10px;
+    background: rgba(13, 15, 16, 0.95); border: 1px solid #272730;
+    border-radius: 9px; padding: 8px 12px; display: none; z-index: 25;
+    align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .tbt-left { display: flex; align-items: center; gap: 10px; overflow: hidden; }
+  .tbt-arrow { font-size: 20px; font-weight: 800; color: #30a46c; min-width: 24px; text-align: center; }
+  .tbt-text { display: flex; flex-direction: column; overflow: hidden; }
+  .tbt-dist { font-size: 12px; font-weight: 700; color: #f4f4f6; }
+  .tbt-street { font-size: 11px; font-weight: 500; color: #8c8c9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tbt-meta { text-align: right; font-size: 11px; font-weight: 600; color: #30a46c; white-space: nowrap; }
+
+  .map-btns { position: absolute; bottom: 12px; right: 12px; display: flex; gap: 6px; z-index: 20; }
+  .ctrl-btn { background: rgba(15,15,19,0.94); color: #e4e4e7; border: 1px solid #2e2e38; padding: 8px 10px; border-radius: 7px; font-weight: 600; font-size: 11px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+  <!-- Boot Screen -->
+  <div id="bootScreen">
+    <div class="boot-logo">VARG <span>DASH</span></div>
+    <div class="boot-bar-wrap"><div class="boot-bar"></div></div>
+  </div>
+
+  <!-- Top Status Bar -->
+  <div class="top-bar">
+    <div class="brand-group">
+      <div class="brand">ALTIS // COCKPIT</div>
+      <button class="gps-pill" id="gpsPill" onclick="startGPS()">ENABLE GPS</button>
+    </div>
+    <div class="top-right">
+      <span style="font-size:11px; color:#71717a; font-weight:600;" id="rangeLabel">~24 mi</span>
+      <button class="gear-btn" onclick="toggleFeatMenu()" title="Customize Features">⚙</button>
+    </div>
+  </div>
+
+  <!-- Feature Disable / Customize Menu -->
+  <div class="feat-menu" id="featMenu">
+    <div class="feat-title">DISPLAY FEATURES</div>
+    <div class="feat-row" onclick="toggleFeature('modes', this)">
+      <span>Ride Modes</span>
+      <div class="feat-toggle on" id="tog-modes"></div>
+    </div>
+    <div class="feat-row" onclick="toggleFeature('trip', this)">
+      <span>Trip & Time Stats</span>
+      <div class="feat-toggle on" id="tog-trip"></div>
+    </div>
+    <div class="feat-row" onclick="toggleFeature('tilt', this)">
+      <span>Tilt Angle</span>
+      <div class="feat-toggle on" id="tog-tilt"></div>
+    </div>
+    <div class="feat-row" onclick="toggleFeature('sim', this)">
+      <span>Test Sliders</span>
+      <div class="feat-toggle" id="tog-sim"></div>
+    </div>
+    <div class="feat-row" onclick="resetTrip()" style="border-top:1px solid #22222c; padding-top:8px; color:#e5484d;">
+      <span>Reset Trip Data</span>
+      <span>↺</span>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- Altis Sigma-Style Dark Cluster -->
+    <div class="altis-cluster">
+      <!-- Vertical Segmented Battery Pillar -->
+      <div class="batt-pillar">
+        <div class="batt-pct-top" id="pctText">85%</div>
+        <div class="batt-cells" id="battCells"></div>
+        <div class="batt-volts-btm" id="voltText">64.2V</div>
+      </div>
+
+      <!-- Central Speed & Telemetry Core -->
+      <div class="cluster-core">
+        <div class="modes" id="feat-modes">
+          <div class="mode-btn" onclick="setMode(1, this)">ECO</div>
+          <div class="mode-btn active" onclick="setMode(2, this)">TRAIL</div>
+          <div class="mode-btn" onclick="setMode(3, this)">RACE</div>
+        </div>
+
+        <div class="speed-stage">
+          <div class="speed-num" id="speedNum">0</div>
+          <div class="speed-unit">MPH</div>
+          <div class="seg-bar" id="segBar"></div>
+        </div>
+
+        <div class="sim-box" id="feat-sim">
+          <div class="sim-row">
+            <span>Batt</span>
+            <input type="range" min="0" max="100" value="85" oninput="updateBatt(this.value)">
+          </div>
+          <div class="sim-row">
+            <span>Speed</span>
+            <input type="range" min="0" max="55" value="0" oninput="simSpeed(this.value)">
+          </div>
+        </div>
+
+        <div class="tele-strip" id="feat-trip">
+          <div>
+            <div class="tele-val" id="tripDist">0.0</div>
+            <div class="tele-lbl">TRIP MI</div>
+          </div>
+          <div>
+            <div class="tele-val" id="topSpeed">0</div>
+            <div class="tele-lbl">TOP</div>
+          </div>
+          <div>
+            <div class="tele-val" id="rideTime">00:00</div>
+            <div class="tele-lbl">TIME</div>
+          </div>
+          <div class="tilt-cell" id="feat-tilt" onclick="activateTilt()">
+            <div class="tele-val" id="tiltVal">0°</div>
+            <div class="tele-lbl">TILT</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Map View -->
+    <div class="map-wrap">
+      <div class="nav-search-wrap">
+        <div class="nav-search">
+          <input type="text" id="destInput" class="nav-input" placeholder="Search stores, trails, or addresses..." autocomplete="off">
+          <button class="nav-clear" id="clearRouteBtn" onclick="clearRoute()">✕</button>
+        </div>
+        <div class="suggestions" id="sugList"></div>
+      </div>
+
+      <div class="tbt-banner" id="tbtBanner">
+        <div class="tbt-left">
+          <div class="tbt-arrow" id="tbtArrow">↑</div>
+          <div class="tbt-text">
+            <div class="tbt-dist" id="tbtDist">Proceed on route</div>
+            <div class="tbt-street" id="tbtStreet">No-highway bike path</div>
+          </div>
+        </div>
+        <div class="tbt-meta" id="tbtMeta">-- mi<br>-- min</div>
+      </div>
+
+      <canvas id="navCanvas"></canvas>
+
+      <div class="map-btns">
+        <button class="ctrl-btn" id="voiceBtn" onclick="toggleVoice()">VOICE</button>
+        <button class="ctrl-btn" onclick="changeZoom(1)">+</button>
+        <button class="ctrl-btn" onclick="changeZoom(-1)">−</button>
+        <button class="ctrl-btn" id="recenterBtn" onclick="recenterMap()" style="border-color:#30a46c;">FOLLOW</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Circular Map Toggle Button -->
+  <button class="circle-map-btn map-active" id="circleMapBtn" onclick="toggleMapCircle()" title="Toggle Map">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+      <line x1="9" y1="3" x2="9" y2="18"></line>
+      <line x1="15" y1="6" x2="15" y2="21"></line>
+    </svg>
+  </button>
+
+<script>
+  // Build 10 Vertical Battery Cells & 16 Horizontal Speed Segments
+  const battCellsEl = document.getElementById('battCells');
+  for (let i = 0; i < 10; i++) {
+    const d = document.createElement('div');
+    d.className = 'batt-cell active';
+    battCellsEl.appendChild(d);
+  }
+  const segBarEl = document.getElementById('segBar');
+  for (let i = 0; i < 16; i++) {
+    const s = document.createElement('div');
+    s.className = 'seg';
+    segBarEl.appendChild(s);
+  }
+
+  window.addEventListener('load', () => {
+    generateHomeIcon();
+    setTimeout(() => {
+      document.getElementById('bootScreen').classList.add('hidden');
+    }, 1250);
+  });
+
+  function generateHomeIcon() {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 180; c.height = 180;
+      const g = c.getContext('2d');
+      g.fillStyle = '#09090b';
+      g.fillRect(0, 0, 180, 180);
+      g.strokeStyle = '#272730';
+      g.lineWidth = 6;
+      g.strokeRect(8, 8, 164, 164);
+      g.fillStyle = '#f4f4f6';
+      g.font = '800 36px -apple-system, sans-serif';
+      g.textAlign = 'center';
+      g.fillText('VARG', 90, 88);
+      g.fillStyle = '#e5484d';
+      g.font = '700 18px -apple-system, sans-serif';
+      g.fillText('DASH', 90, 116);
+      document.getElementById('appIcon').href = c.toDataURL('image/png');
+    } catch (e) {}
+  }
+
+  // Feature Toggle Controls
+  function toggleFeatMenu() {
+    document.getElementById('featMenu').classList.toggle('open');
+  }
+
+  function toggleFeature(name) {
+    const tog = document.getElementById(`tog-${name}`);
+    const isOn = tog.classList.toggle('on');
+    if (name === 'modes') document.getElementById('feat-modes').style.display = isOn ? 'flex' : 'none';
+    if (name === 'trip') document.getElementById('feat-trip').style.display = isOn ? 'grid' : 'none';
+    if (name === 'tilt') document.getElementById('feat-tilt').style.display = isOn ? 'block' : 'none';
+    if (name === 'sim') {
+      document.getElementById('feat-sim').classList.toggle('show', isOn);
+      simActive = isOn;
+    }
+  }
+
+  // Circular Map Toggle Button (Prevents Black Screen on Re-Open)
+  function toggleMapCircle() {
+    const isDashOnly = document.body.classList.toggle('dash-only');
+    const btn = document.getElementById('circleMapBtn');
+    btn.classList.toggle('map-active', !isDashOnly);
+    if (!isDashOnly) {
+      requestAnimationFrame(() => {
+        resize();
+        setTimeout(resize, 120);
+      });
+    }
+  }
+
+  // Tilt Angle Sensor (Works Automatically on Android/Desktop & Requests Permission on iOS Safari)
+  let tiltActive = false;
+  let tiltZero = null;
+  let rawTilt = 0;
+
+  function activateTilt() {
+    if (tiltActive) {
+      tiltZero = rawTilt;
+      document.getElementById('tiltVal').innerText = '0°';
+      return;
+    }
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().then(res => {
+        if (res === 'granted') bindTilt();
+      }).catch(() => {});
+    } else {
+      bindTilt();
+    }
+  }
+
+  function bindTilt() {
+    tiltActive = true;
+    window.addEventListener('deviceorientation', e => {
+      const val = e.gamma !== null ? e.gamma : (e.beta || 0);
+      rawTilt = val;
+      if (tiltZero === null) tiltZero = val;
+      const diff = Math.max(-65, Math.min(65, Math.round(val - tiltZero)));
+      const dir = diff < -1 ? 'L' : (diff > 1 ? 'R' : '');
+      document.getElementById('tiltVal').innerText = `${Math.abs(diff)}°${dir}`;
+    });
+  }
+  // Auto-bind on non-iOS browsers immediately
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') {
+    bindTilt();
+  }
+
+  const canvas = document.getElementById('navCanvas');
+  const ctx = canvas.getContext('2d');
+  const destInput = document.getElementById('destInput');
+  const sugList = document.getElementById('sugList');
+
+  const proto = String.fromCharCode(104,116,116,112,115,58,47,47);
+  const osmHost = proto + ['tile', 'openstreetmap', 'org'].join('.');
+  const photonHost = proto + ['photon', 'komoot', 'io'].join('.');
+  const nomHost = proto + ['nominatim', 'openstreetmap', 'org'].join('.');
+  const bikeRouteHost = proto + ['routing', 'openstreetmap', 'de'].join('.') + '/routed-bike';
+
+  let riderLat = 38.9636, riderLon = -77.4063;
+  let dispLat = riderLat, dispLon = riderLon;
+  let viewLat = riderLat, viewLon = riderLon;
+  let zoom = 16;
+  let heading = 0;
+  let smoothSpeed = 0;
+  let followMode = true;
+  let prevLat = null, prevLon = null;
+  let destPoint = null;
+  let routeCoords = [];
+  let routeSteps = [];
+  let lastSpokenStep = -1;
+  let voiceEnabled = false;
+  let lastReroute = 0;
+  let searchTimer = null;
+  let simActive = false;
+  const tileCache = {};
+
+  let tripMiles = 0;
+  let topSpeedMph = 0;
+  let rideSeconds = 0;
+  let gpsActive = false;
+
+  setInterval(() => {
+    if (gpsActive) {
+      rideSeconds++;
+      const mins = String(Math.floor(rideSeconds / 60)).padStart(2, '0');
+      const secs = String(rideSeconds % 60).padStart(2, '0');
+      document.getElementById('rideTime').innerText = `${mins}:${secs}`;
+    }
+  }, 1000);
+
+  function resetTrip() {
+    tripMiles = 0;
+    topSpeedMph = 0;
+    rideSeconds = 0;
+    document.getElementById('tripDist').innerText = '0.0';
+    document.getElementById('topSpeed').innerText = '0';
+    document.getElementById('rideTime').innerText = '00:00';
+    document.getElementById('featMenu').classList.remove('open');
+  }
+
+  function resize() {
+    if (document.body.classList.contains('dash-only')) return;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    if (rect.width > 10 && rect.height > 10) {
+      canvas.width = Math.round(rect.width);
+      canvas.height = Math.round(rect.height);
+      render();
+    }
+  }
+  window.addEventListener('resize', resize);
+
+  function toggleVoice() {
+    voiceEnabled = !voiceEnabled;
+    const btn = document.getElementById('voiceBtn');
+    btn.style.borderColor = voiceEnabled ? '#30a46c' : '#2e2e38';
+    btn.style.color = voiceEnabled ? '#30a46c' : '#e4e4e7';
+    if (voiceEnabled && 'speechSynthesis' in window) {
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance('Voice enabled'));
+    }
+  }
+
+  function speakText(msg) {
+    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(msg));
+  }
+
+  // Speedometer Zone Colors (1-20 Green, 21-35 Yellow, 36-55 Red) + Segmented Sweep Bar
+  function updateSpeedDisplay(mph) {
+    const numEl = document.getElementById('speedNum');
+    const cleanMph = Math.max(0, Math.round(mph));
+    numEl.innerText = cleanMph;
+
+    if (cleanMph > topSpeedMph && !simActive) {
+      topSpeedMph = cleanMph;
+      document.getElementById('topSpeed').innerText = topSpeedMph;
+    }
+
+    let color = '#f4f4f6';
+    if (cleanMph >= 1 && cleanMph <= 20) color = '#30a46c';
+    else if (cleanMph > 20 && cleanMph <= 35) color = '#e5b800';
+    else if (cleanMph > 35) color = '#e5484d';
+
+    numEl.style.color = color;
+
+    const litCount = Math.round((Math.min(cleanMph, 55) / 55) * 16);
+    const segs = segBarEl.children;
+    for (let i = 0; i < segs.length; i++) {
+      segs[i].style.background = i < litCount ? color : '#181820';
+    }
+  }
+
+  function lon2tile(lon, z) { return (lon + 180) / 360 * Math.pow(2, z); }
+  function lat2tile(lat, z) {
+    const r = lat * Math.PI / 180;
+    return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z);
+  }
+
+  function getTile(x, y, z) {
+    const key = `${z}_${x}_${y}`;
+    if (tileCache[key]) return tileCache[key];
+    const img = new Image();
+    img.src = `${osmHost}/${z}/${x}/${y}.png`;
+    img.onload = () => render();
+    tileCache[key] = img;
+    return img;
+  }
+
+  function latLonToScreen(lat, lon) {
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    const centerTileX = lon2tile(viewLon, zoom);
+    const centerTileY = lat2tile(viewLat, zoom);
+    const ptTileX = lon2tile(lon, zoom);
+    const ptTileY = lat2tile(lat, zoom);
+    return {
+      x: cx + (ptTileX - centerTileX) * 256,
+      y: cy + (ptTileY - centerTileY) * 256
+    };
+  }
+
+  function render() {
+    if (document.body.classList.contains('dash-only') || canvas.width < 10) return;
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = '#0d0f12';
+    ctx.fillRect(0, 0, w, h);
+
+    const centerTileX = lon2tile(viewLon, zoom);
+    const centerTileY = lat2tile(viewLat, zoom);
+    const startX = Math.floor(centerTileX - (w / 2) / 256) - 1;
+    const endX = Math.floor(centerTileX + (w / 2) / 256) + 1;
+    const startY = Math.floor(centerTileY - (h / 2) / 256) - 1;
+    const endY = Math.floor(centerTileY + (h / 2) / 256) + 1;
+    const maxTile = Math.pow(2, zoom);
+
+    ctx.save();
+    ctx.filter = 'invert(92%) hue-rotate(180deg) brightness(92%) contrast(95%)';
+    for (let tx = startX; tx <= endX; tx++) {
+      for (let ty = startY; ty <= endY; ty++) {
+        if (ty < 0 || ty >= maxTile) continue;
+        const wrapX = ((tx % maxTile) + maxTile) % maxTile;
+        const img = getTile(wrapX, ty, zoom);
+        const sx = (w / 2) + (tx - centerTileX) * 256;
+        const sy = (h / 2) + (ty - centerTileY) * 256;
+        if (img.complete && img.naturalWidth > 0) {
+          ctx.drawImage(img, sx, sy, 256, 256);
+        }
+      }
+    }
+    ctx.restore();
+
+    if (routeCoords.length > 1) {
+      ctx.strokeStyle = '#30a46c';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      routeCoords.forEach((pt, idx) => {
+        const s = latLonToScreen(pt[1], pt[0]);
+        if (idx === 0) ctx.moveTo(s.x, s.y);
+        else ctx.lineTo(s.x, s.y);
+      });
+      ctx.stroke();
+    }
+
+    if (destPoint) {
+      const dp = latLonToScreen(destPoint.lat, destPoint.lon);
+      ctx.fillStyle = '#30a46c';
+      ctx.beginPath(); ctx.arc(dp.x, dp.y, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#09090b'; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+
+    const rp = latLonToScreen(dispLat, dispLon);
+    ctx.save();
+    ctx.translate(rp.x, rp.y);
+    ctx.rotate(heading * Math.PI / 180);
+
+    ctx.fillStyle = 'rgba(229, 72, 77, 0.22)';
+    ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = '#e5484d';
+    ctx.strokeStyle = '#f4f4f6';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.lineTo(9, 9);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-9, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  let dragging = false, lastDragX = 0, lastDragY = 0;
+  canvas.addEventListener('pointerdown', e => {
+    sugList.style.display = 'none';
+    document.getElementById('featMenu').classList.remove('open');
+    dragging = true;
+    lastDragX = e.clientX;
+    lastDragY = e.clientY;
+    followMode = false;
+    document.getElementById('recenterBtn').innerText = 'CENTER';
+    document.getElementById('recenterBtn').style.borderColor = '#e5b800';
+  });
+  window.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastDragX;
+    const dy = e.clientY - lastDragY;
+    lastDragX = e.clientX;
+    lastDragY = e.clientY;
+    const scale = 360 / (256 * Math.pow(2, zoom));
+    viewLon -= dx * scale;
+    viewLat += dy * scale * Math.cos(viewLat * Math.PI / 180);
+    render();
+  });
+  window.addEventListener('pointerup', () => dragging = false);
+
+  function recenterMap() {
+    followMode = true;
+    viewLat = dispLat;
+    viewLon = dispLon;
+    document.getElementById('recenterBtn').innerText = 'FOLLOW';
+    document.getElementById('recenterBtn').style.borderColor = '#30a46c';
+    render();
+  }
+
+  function changeZoom(delta) {
+    zoom = Math.max(11, Math.min(18, zoom + delta));
+    render();
+  }
+
+  function getMiles(lat1, lon1, lat2, lon2) {
+    const R = 3958.8;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function snapToRoute(lat, lon) {
+    if (routeCoords.length < 2) return { lat, lon, offRouteMiles: 0 };
+    let bestLat = lat, bestLon = lon, minDist = Infinity;
+    for (let i = 0; i < routeCoords.length - 1; i++) {
+      const [x1, y1] = routeCoords[i];
+      const [x2, y2] = routeCoords[i + 1];
+      const dx = x2 - x1, dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      let t = lenSq > 0 ? ((lon - x1) * dx + (lat - y1) * dy) / lenSq : 0;
+      t = Math.max(0, Math.min(1, t));
+      const projLon = x1 + t * dx;
+      const projLat = y1 + t * dy;
+      const d = getMiles(lat, lon, projLat, projLon);
+      if (d < minDist) {
+        minDist = d;
+        bestLat = projLat;
+        bestLon = projLon;
+      }
+    }
+    if (minDist < 0.015) return { lat: bestLat, lon: bestLon, offRouteMiles: minDist };
+    return { lat, lon, offRouteMiles: minDist };
+  }
+
+  destInput.addEventListener('input', () => {
+    const q = destInput.value.trim();
+    document.getElementById('clearRouteBtn').style.display = q ? 'block' : 'none';
+    clearTimeout(searchTimer);
+    if (q.length < 3) {
+      sugList.style.display = 'none';
+      return;
+    }
+    searchTimer = setTimeout(() => fetchSuggestions(q), 320);
+  });
+
+  async function fetchSuggestions(query) {
+    sugList.innerHTML = `<div class="sug-item"><div class="sug-sub">Searching nearby...</div></div>`;
+    sugList.style.display = 'block';
+
+    const box = `${riderLon - 0.35},${riderLat + 0.35},${riderLon + 0.35},${riderLat - 0.35}`;
+    const nomUrl = `${nomHost}/search?format=jsonv2&addressdetails=1&limit=6&viewbox=${box}&bounded=0&q=${encodeURIComponent(query)}`;
+    const phoUrl = `${photonHost}/api/?q=${encodeURIComponent(query)}&lat=${riderLat}&lon=${riderLon}&limit=5`;
+
+    const [nomRes, phoRes] = await Promise.allSettled([
+      fetch(nomUrl).then(r => r.json()),
+      fetch(phoUrl).then(r => r.json())
+    ]);
+
+    let results = [];
+    if (nomRes.status === 'fulfilled' && Array.isArray(nomRes.value)) {
+      nomRes.value.forEach(item => {
+        const lat = parseFloat(item.lat), lon = parseFloat(item.lon);
+        const a = item.address || {};
+        const title = item.name || [a.house_number, a.road].filter(Boolean).join(' ') || item.display_name.split(',')[0];
+        const street = [a.house_number, a.road].filter(Boolean).join(' ');
+        const city = a.city || a.town || a.village || a.county || '';
+        const sub = [street !== title ? street : '', city, a.state].filter(Boolean).join(', ') || item.display_name;
+        results.push({ title, sub, lat, lon, dist: getMiles(riderLat, riderLon, lat, lon) });
+      });
+    }
+
+    if (phoRes.status === 'fulfilled' && phoRes.value && Array.isArray(phoRes.value.features)) {
+      phoRes.value.features.forEach(feat => {
+        const p = feat.properties;
+        const [lon, lat] = feat.geometry.coordinates;
+        const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+        const title = p.name || street || 'Location';
+        const city = p.city || p.town || p.county || '';
+        const sub = [street !== title ? street : '', city, p.state].filter(Boolean).join(', ');
+        results.push({ title, sub, lat, lon, dist: getMiles(riderLat, riderLon, lat, lon) });
+      });
+    }
+
+    const unique = [];
+    results.sort((a, b) => a.dist - b.dist).forEach(r => {
+      const dup = unique.some(u => Math.abs(u.lat - r.lat) < 0.0005 && Math.abs(u.lon - r.lon) < 0.0005);
+      if (!dup) unique.push(r);
+    });
+
+    sugList.innerHTML = '';
+    if (!unique.length) {
+      sugList.innerHTML = `<div class="sug-item"><div class="sug-sub">No nearby matches found</div></div>`;
+      return;
+    }
+
+    unique.slice(0, 6).forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'sug-item';
+      const distText = item.dist < 10 ? `${item.dist.toFixed(1)} mi` : `${Math.round(item.dist)} mi`;
+      row.innerHTML = `
+        <div class="sug-left">
+          <div class="sug-title">${item.title}</div>
+          <div class="sug-sub">${item.sub}</div>
+        </div>
+        <div class="sug-dist">${distText}</div>
+      `;
+      row.onclick = () => {
+        destInput.value = item.title;
+        sugList.style.display = 'none';
+        destPoint = { lat: item.lat, lon: item.lon };
+        buildBikeRoute();
+      };
+      sugList.appendChild(row);
+    });
+  }
+
+  async function buildBikeRoute() {
+    if (!destPoint) return;
+    const banner = document.getElementById('tbtBanner');
+    banner.style.display = 'flex';
+    document.getElementById('tbtDist').innerText = 'Calculating route...';
+    document.getElementById('tbtStreet').innerText = 'Avoiding highways';
+
+    const coords = `${riderLon},${riderLat};${destPoint.lon},${destPoint.lat}`;
+    try {
+      const res = await fetch(`${bikeRouteHost}/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true`);
+      const data = await res.json();
+      if (data.code === 'Ok' && data.routes && data.routes.length) {
+        const route = data.routes[0];
+        routeCoords = route.geometry.coordinates;
+        routeSteps = (route.legs && route.legs[0] && route.legs[0].steps) ? route.legs[0].steps : [];
+        lastSpokenStep = -1;
+
+        const miles = route.distance * 0.000621371;
+        const eMotoMins = Math.max(1, Math.round((miles / 22) * 60));
+        document.getElementById('tbtMeta').innerHTML = `${miles.toFixed(1)} mi<br>~${eMotoMins} min`;
+        updateTurnBanner();
+        recenterMap();
+        return;
+      }
+    } catch (e) {}
+
+    document.getElementById('tbtDist').innerText = 'No safe bike route found';
+  }
+
+  function updateTurnBanner() {
+    if (!routeSteps.length) return;
+    let nextIdx = 0;
+    for (let i = 0; i < routeSteps.length; i++) {
+      const [sLon, sLat] = routeSteps[i].maneuver.location;
+      const dMiles = getMiles(riderLat, riderLon, sLat, sLon);
+      if (dMiles > 0.01 && i > 0) {
+        nextIdx = i;
+        break;
+      }
+    }
+
+    const step = routeSteps[nextIdx];
+    const [mLon, mLat] = step.maneuver.location;
+    const distMiles = getMiles(riderLat, riderLon, mLat, mLon);
+    const distFeet = Math.round(distMiles * 5280);
+    const distLabel = distFeet < 1000 ? `In ${Math.max(50, Math.round(distFeet / 50) * 50)} ft` : `In ${distMiles.toFixed(1)} mi`;
+
+    const mod = step.maneuver.modifier || '';
+    const type = step.maneuver.type || '';
+    let arrow = '↑';
+    if (mod.includes('left')) arrow = '↰';
+    else if (mod.includes('right')) arrow = '↱';
+    else if (mod.includes('uturn')) arrow = '↺';
+    else if (type === 'arrive') arrow = '🏁';
+
+    const streetName = step.name || (type === 'arrive' ? 'Arrive at destination' : 'Continue on path');
+    const actionText = type === 'arrive' ? 'Destination ahead' : `${distLabel} • ${mod ? 'Turn ' + mod : 'Continue'}`;
+
+    document.getElementById('tbtArrow').innerText = arrow;
+    document.getElementById('tbtDist').innerText = actionText;
+    document.getElementById('tbtStreet').innerText = streetName;
+
+    if (nextIdx !== lastSpokenStep && distFeet < 600) {
+      lastSpokenStep = nextIdx;
+      speakText(`${actionText} onto ${streetName}`);
+    }
+  }
+
+  function clearRoute() {
+    destPoint = null;
+    routeCoords = [];
+    routeSteps = [];
+    destInput.value = '';
+    sugList.style.display = 'none';
+    document.getElementById('tbtBanner').style.display = 'none';
+    document.getElementById('clearRouteBtn').style.display = 'none';
+    render();
+  }
+
+  function calcBearing(lat1, lon1, lat2, lon2) {
+    const toRad = d => d * Math.PI / 180;
+    const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+    const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+              Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
+
+  async function keepScreenAwake() {
+    try {
+      if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
+    } catch (e) {}
+  }
+
+  function startGPS() {
+    const pill = document.getElementById('gpsPill');
+    if (!navigator.geolocation) {
+      pill.innerText = 'NO GPS';
+      return;
+    }
+    keepScreenAwake();
+    pill.innerText = 'LOCKING...';
+
+    navigator.geolocation.watchPosition(pos => {
+      const accMeters = pos.coords.accuracy || 999;
+      if (accMeters > 50 && prevLat !== null) return;
+
+      gpsActive = true;
+      pill.innerText = `GPS LIVE (±${Math.round(accMeters * 3.28)}FT)`;
+      pill.classList.add('live');
+
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      const spdMps = pos.coords.speed;
+
+      const rawMph = (spdMps !== null && spdMps > 0) ? spdMps * 2.23694 : 0;
+      if (rawMph < 1.2) {
+        smoothSpeed = 0;
+      } else {
+        smoothSpeed = smoothSpeed === 0 ? rawMph : (smoothSpeed * 0.35 + rawMph * 0.65);
+      }
+
+      if (!simActive) updateSpeedDisplay(smoothSpeed);
+
+      if (prevLat !== null) {
+        const stepMiles = getMiles(prevLat, prevLon, lat, lon);
+        if (stepMiles > 0.002 && stepMiles < 0.25 && rawMph >= 1.2) {
+          tripMiles += stepMiles;
+          document.getElementById('tripDist').innerText = tripMiles.toFixed(1);
+        }
+      }
+
+      if (pos.coords.heading !== null && !isNaN(pos.coords.heading) && rawMph > 1.8) {
+        heading = pos.coords.heading;
+      } else if (prevLat !== null && (Math.abs(lat - prevLat) > 0.000025 || Math.abs(lon - prevLon) > 0.000025)) {
+        heading = calcBearing(prevLat, prevLon, lat, lon);
+      }
+
+      prevLat = riderLat;
+      prevLon = riderLon;
+      riderLat = lat;
+      riderLon = lon;
+
+      const snapped = snapToRoute(riderLat, riderLon);
+      dispLat = snapped.lat;
+      dispLon = snapped.lon;
+
+      if (routeSteps.length) updateTurnBanner();
+
+      if (destPoint && snapped.offRouteMiles > 0.05 && Date.now() - lastReroute > 8000) {
+        lastReroute = Date.now();
+        buildBikeRoute();
+      }
+
+      if (followMode) {
+        viewLat = dispLat;
+        viewLon = dispLon;
+      }
+      render();
+    }, err => {
+      pill.innerText = 'GPS ERR';
+      pill.classList.remove('live');
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+  }
+
+  function setMode(m, el) {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+  }
+
+  // Update Vertical 10-Cell Battery Pillar
+  function updateBatt(pct) {
+    document.getElementById('pctText').innerText = pct + '%';
+    const volts = (52.0 + (pct / 100) * 15.2).toFixed(1);
+    document.getElementById('voltText').innerText = `${volts}V`;
+    const estRange = Math.max(0, Math.round(pct * 0.28));
+    document.getElementById('rangeLabel').innerText = `~${estRange} mi`;
+
+    const litCells = Math.round((pct / 100) * 10);
+    const cells = battCellsEl.children;
+    for (let i = 0; i < cells.length; i++) {
+      cells[i].className = 'batt-cell';
+      if (i < litCells) {
+        if (pct < 20) cells[i].classList.add('low');
+        else if (pct < 45) cells[i].classList.add('warn');
+        else cells[i].classList.add('active');
+      }
+    }
+  }
+
+  function simSpeed(mph) {
+    updateSpeedDisplay(parseFloat(mph));
+  }
+
+  updateBatt(85);
+  resize();
+</script>
+</body>
+</html>
